@@ -8,7 +8,8 @@ if _env_path.exists():
     for _line in _env_path.read_text().splitlines():
         if '=' in _line and not _line.startswith('#'):
             _k, _v = _line.split('=', 1)
-            os.environ[_k.strip()] = _v.strip()
+            if not os.environ.get(_k.strip()):
+                os.environ[_k.strip()] = _v.strip()
 
 GITHUB_TOKEN = os.environ.get('GITHUB_TOKEN', '')
 GITHUB_REPO  = os.environ.get('GITHUB_REPO', 'grzz-dev/springhill')
