@@ -1,0 +1,403 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Springhill Admin</title>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@400;500;600&family=Manrope:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --sh-green: #2D6A4F;
+    --sh-green-deep: #1B4332;
+    --sh-cream: #F4EFE6;
+    --sh-bone: #EAE3D2;
+    --sh-ink: #1A1F1B;
+    --sh-serif: 'Cormorant Garamond', Georgia, serif;
+    --sh-sans: 'Manrope', system-ui, sans-serif;
+  }
+  html, body { height: 100%; }
+  body { font-family: var(--sh-sans); background: var(--sh-cream); color: var(--sh-ink); display: flex; flex-direction: column; }
+
+  /* Login */
+  #login-screen {
+    flex: 1; display: flex; align-items: center; justify-content: center;
+  }
+  .login-box {
+    background: white; border-radius: 4px; padding: 48px; width: 360px;
+    box-shadow: 0 4px 40px rgba(0,0,0,0.08);
+  }
+  .login-logo { font-family: var(--sh-serif); font-size: 28px; font-weight: 500; color: var(--sh-green); margin-bottom: 4px; }
+  .login-sub { font-size: 11px; letter-spacing: 0.22em; text-transform: uppercase; color: var(--sh-green); opacity: 0.7; margin-bottom: 36px; }
+  .login-label { font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--sh-ink); opacity: 0.5; margin-bottom: 8px; display: block; }
+  .login-input {
+    width: 100%; border: none; border-bottom: 1px solid rgba(0,0,0,0.15); background: transparent;
+    font-family: var(--sh-sans); font-size: 15px; padding: 10px 0; outline: none; color: var(--sh-ink);
+    transition: border-color 150ms;
+  }
+  .login-input:focus { border-bottom-color: var(--sh-green); }
+  .login-btn {
+    margin-top: 28px; width: 100%; background: var(--sh-green); color: var(--sh-cream);
+    border: none; padding: 14px; font-family: var(--sh-sans); font-size: 11px;
+    letter-spacing: 0.24em; text-transform: uppercase; font-weight: 600; cursor: pointer;
+    transition: background 150ms;
+  }
+  .login-btn:hover { background: var(--sh-green-deep); }
+  .login-error { margin-top: 12px; font-size: 12px; color: #c0392b; display: none; }
+
+  /* App shell */
+  #app { flex: 1; display: none; flex-direction: column; height: 100vh; }
+
+  .topbar {
+    background: var(--sh-green-deep); color: var(--sh-cream);
+    padding: 14px 24px; display: flex; align-items: center; justify-content: space-between;
+    flex-shrink: 0;
+  }
+  .topbar-title { font-family: var(--sh-serif); font-size: 20px; font-weight: 500; }
+  .topbar-sub { font-size: 10px; letter-spacing: 0.22em; text-transform: uppercase; opacity: 0.6; margin-top: 2px; }
+  .topbar-logout {
+    font-size: 11px; letter-spacing: 0.16em; text-transform: uppercase; color: rgba(244,239,230,0.6);
+    background: none; border: none; cursor: pointer; font-family: var(--sh-sans);
+  }
+  .topbar-logout:hover { color: var(--sh-cream); }
+
+  .chat-area { flex: 1; overflow-y: auto; padding: 32px 24px; display: flex; flex-direction: column; gap: 20px; }
+
+  .msg { max-width: 720px; width: 100%; }
+  .msg-user { align-self: flex-end; }
+  .msg-assistant { align-self: flex-start; }
+
+  .msg-bubble {
+    padding: 14px 18px; border-radius: 4px; font-size: 14px; line-height: 1.6;
+    white-space: pre-wrap; word-break: break-word;
+  }
+  .msg-user .msg-bubble { background: var(--sh-green); color: var(--sh-cream); }
+  .msg-assistant .msg-bubble { background: white; color: var(--sh-ink); box-shadow: 0 1px 8px rgba(0,0,0,0.06); }
+
+  .tool-block {
+    background: var(--sh-bone); border-radius: 4px; padding: 10px 14px;
+    font-size: 12px; font-family: monospace; color: var(--sh-ink); opacity: 0.8;
+    margin-top: 6px; max-width: 720px;
+  }
+  .tool-name { font-weight: 600; font-family: var(--sh-sans); font-size: 11px; letter-spacing: 0.1em; text-transform: uppercase; margin-bottom: 4px; color: var(--sh-green); }
+  .tool-detail { opacity: 0.7; font-size: 11px; }
+
+  .typing-indicator { display: flex; gap: 4px; align-items: center; padding: 14px 18px; background: white; border-radius: 4px; width: fit-content; box-shadow: 0 1px 8px rgba(0,0,0,0.06); }
+  .typing-dot { width: 6px; height: 6px; background: var(--sh-green); border-radius: 50%; animation: bounce 1.2s infinite; }
+  .typing-dot:nth-child(2) { animation-delay: 0.2s; }
+  .typing-dot:nth-child(3) { animation-delay: 0.4s; }
+  @keyframes bounce { 0%,60%,100% { transform: translateY(0); } 30% { transform: translateY(-6px); } }
+
+  .input-bar {
+    flex-shrink: 0; background: white; border-top: 1px solid var(--sh-bone);
+    padding: 16px 24px; display: flex; gap: 12px; align-items: flex-end;
+  }
+  .input-box {
+    flex: 1; border: 1px solid var(--sh-bone); border-radius: 4px; padding: 12px 16px;
+    font-family: var(--sh-sans); font-size: 14px; color: var(--sh-ink); resize: none;
+    outline: none; line-height: 1.5; max-height: 160px; overflow-y: auto;
+    transition: border-color 150ms;
+  }
+  .input-box:focus { border-color: var(--sh-green); }
+  .send-btn {
+    background: var(--sh-green); color: var(--sh-cream); border: none;
+    padding: 12px 20px; font-family: var(--sh-sans); font-size: 11px;
+    letter-spacing: 0.2em; text-transform: uppercase; font-weight: 600;
+    cursor: pointer; border-radius: 4px; transition: background 150ms; white-space: nowrap;
+  }
+  .send-btn:hover { background: var(--sh-green-deep); }
+  .send-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+
+  .hint { font-size: 11px; color: rgba(26,31,27,0.4); text-align: center; padding: 0 0 8px; }
+
+  .upload-btn {
+    background: none; border: 1px solid var(--sh-bone); border-radius: 4px;
+    padding: 12px 14px; cursor: pointer; color: var(--sh-ink); opacity: 0.5;
+    transition: opacity 150ms, border-color 150ms; flex-shrink: 0; line-height: 1;
+  }
+  .upload-btn:hover { opacity: 1; border-color: var(--sh-green); }
+  .upload-toast {
+    background: var(--sh-green-deep); color: var(--sh-cream); border-radius: 4px;
+    padding: 10px 16px; font-size: 13px; display: flex; align-items: center; gap: 10px;
+    max-width: 720px; align-self: flex-start;
+  }
+  .upload-toast code { font-family: monospace; opacity: 0.85; font-size: 12px; }
+  /* Drag-over overlay */
+  body.drag-over::after {
+    content: 'Drop image to upload';
+    position: fixed; inset: 0; background: rgba(45,106,79,0.15);
+    border: 3px dashed var(--sh-green); display: flex; align-items: center;
+    justify-content: center; font-family: var(--sh-serif); font-size: 32px;
+    color: var(--sh-green); z-index: 100; pointer-events: none;
+  }
+</style>
+</head>
+<body>
+
+<!-- Login -->
+<div id="login-screen">
+  <div class="login-box">
+    <div class="login-logo">Springhill</div>
+    <div class="login-sub">Site Admin</div>
+    <label class="login-label">Password</label>
+    <input class="login-input" type="password" id="password" placeholder="Enter password" autocomplete="current-password">
+    <div class="login-error" id="login-error">Incorrect password.</div>
+    <button class="login-btn" id="login-btn">Sign in</button>
+  </div>
+</div>
+
+<!-- App -->
+<div id="app">
+  <div class="topbar">
+    <div>
+      <div class="topbar-title">Springhill Admin</div>
+      <div class="topbar-sub">Shopping Centre · Site Manager</div>
+    </div>
+    <button class="topbar-logout" id="logout-btn">Sign out</button>
+  </div>
+  <div class="chat-area" id="chat-area">
+    <div class="hint">Ask me to make changes to the site. I can edit any page and deploy to Vercel.</div>
+  </div>
+  <div class="input-bar">
+    <input type="file" id="file-input" accept="image/*" style="display:none">
+    <button class="upload-btn" id="upload-btn" title="Upload image to photos/">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/>
+      </svg>
+    </button>
+    <textarea class="input-box" id="input-box" placeholder="e.g. Update the Coles opening hours to 7am–10pm daily" rows="1"></textarea>
+    <button class="send-btn" id="send-btn">Send</button>
+  </div>
+</div>
+
+<script>
+  const loginScreen = document.getElementById('login-screen');
+  const app = document.getElementById('app');
+  const chatArea = document.getElementById('chat-area');
+  const inputBox = document.getElementById('input-box');
+  const sendBtn = document.getElementById('send-btn');
+  const loginBtn = document.getElementById('login-btn');
+  const loginError = document.getElementById('login-error');
+
+  let messages = [];
+  let isStreaming = false;
+
+  // Check auth on load
+  fetch('/api/me').then(r => r.json()).then(d => {
+    if (d.authenticated) showApp();
+  });
+
+  // Login
+  async function login() {
+    const password = document.getElementById('password').value;
+    const res = await fetch('/api/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ password })
+    });
+    if (res.ok) {
+      showApp();
+    } else {
+      loginError.style.display = 'block';
+    }
+  }
+  loginBtn.addEventListener('click', login);
+  document.getElementById('password').addEventListener('keydown', e => { if (e.key === 'Enter') login(); });
+
+  document.getElementById('logout-btn').addEventListener('click', async () => {
+    await fetch('/api/logout', { method: 'POST' });
+    location.reload();
+  });
+
+  function showApp() {
+    loginScreen.style.display = 'none';
+    app.style.display = 'flex';
+    inputBox.focus();
+  }
+
+  // Auto-grow textarea
+  inputBox.addEventListener('input', () => {
+    inputBox.style.height = 'auto';
+    inputBox.style.height = Math.min(inputBox.scrollHeight, 160) + 'px';
+  });
+  inputBox.addEventListener('keydown', e => {
+    if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMessage(); }
+  });
+  sendBtn.addEventListener('click', sendMessage);
+
+  function appendUserMsg(text) {
+    const el = document.createElement('div');
+    el.className = 'msg msg-user';
+    el.innerHTML = `<div class="msg-bubble">${escHtml(text)}</div>`;
+    chatArea.appendChild(el);
+    scrollBottom();
+    return el;
+  }
+
+  function appendAssistantMsg() {
+    const el = document.createElement('div');
+    el.className = 'msg msg-assistant';
+    el.innerHTML = `<div class="msg-bubble" id="streaming-bubble"></div>`;
+    chatArea.appendChild(el);
+    scrollBottom();
+    return document.getElementById('streaming-bubble');
+  }
+
+  function appendToolBlock(name, input, result) {
+    const el = document.createElement('div');
+    el.className = 'tool-block';
+    const inputStr = Object.entries(input).map(([k,v]) => {
+      const val = typeof v === 'string' && v.length > 80 ? v.slice(0, 80) + '…' : v;
+      return `${k}: ${val}`;
+    }).join(' · ');
+    const resultStr = result.error ? `Error: ${result.error}` : result.message || result.ok ? '✓ Done' : JSON.stringify(result).slice(0, 120);
+    el.innerHTML = `<div class="tool-name">${toolLabel(name)}</div><div class="tool-detail">${escHtml(inputStr)}</div><div class="tool-detail" style="margin-top:4px;color:var(--sh-green)">${escHtml(resultStr)}</div>`;
+    chatArea.appendChild(el);
+    scrollBottom();
+  }
+
+  function showTyping() {
+    const el = document.createElement('div');
+    el.id = 'typing';
+    el.className = 'msg msg-assistant';
+    el.innerHTML = `<div class="typing-indicator"><div class="typing-dot"></div><div class="typing-dot"></div><div class="typing-dot"></div></div>`;
+    chatArea.appendChild(el);
+    scrollBottom();
+    return el;
+  }
+
+  function toolLabel(name) {
+    return { list_files: '📂 Listing files', read_file: '📄 Reading file', write_file: '✏️ Writing file', git_push: '🚀 Deploying' }[name] || name;
+  }
+
+  function escHtml(str) {
+    return String(str).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+  }
+
+  function scrollBottom() {
+    chatArea.scrollTop = chatArea.scrollHeight;
+  }
+
+  async function sendMessage() {
+    const text = inputBox.value.trim();
+    if (!text || isStreaming) return;
+
+    isStreaming = true;
+    sendBtn.disabled = true;
+    inputBox.value = '';
+    inputBox.style.height = 'auto';
+
+    messages.push({ role: 'user', content: text });
+    appendUserMsg(text);
+
+    const typing = showTyping();
+    let bubble = null;
+    let assistantText = '';
+    let pendingTool = null;
+
+    try {
+      const res = await fetch('/api/chat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ messages })
+      });
+
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = '';
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split('\n');
+        buffer = lines.pop();
+
+        for (const line of lines) {
+          if (!line.startsWith('data: ')) continue;
+          const event = JSON.parse(line.slice(6));
+
+          if (event.type === 'text') {
+            if (typing.parentNode) typing.remove();
+            if (!bubble) bubble = appendAssistantMsg();
+            assistantText += event.content;
+            bubble.textContent = assistantText;
+            scrollBottom();
+          } else if (event.type === 'tool_start') {
+            pendingTool = event;
+          } else if (event.type === 'tool_done') {
+            if (typing.parentNode) typing.remove();
+            appendToolBlock(event.name, pendingTool?.input || {}, event.result);
+            pendingTool = null;
+            bubble = null;
+            assistantText = '';
+          } else if (event.type === 'done') {
+            if (typing.parentNode) typing.remove();
+            if (assistantText) messages.push({ role: 'assistant', content: assistantText });
+          } else if (event.type === 'error') {
+            if (typing.parentNode) typing.remove();
+            const errEl = document.createElement('div');
+            errEl.style.cssText = 'color:#c0392b;font-size:13px;padding:8px 0';
+            errEl.textContent = 'Error: ' + event.message;
+            chatArea.appendChild(errEl);
+          }
+        }
+      }
+    } catch (err) {
+      if (typing.parentNode) typing.remove();
+      const errEl = document.createElement('div');
+      errEl.style.cssText = 'color:#c0392b;font-size:13px;padding:8px 0';
+      errEl.textContent = 'Connection error. Is the server running?';
+      chatArea.appendChild(errEl);
+    }
+
+    isStreaming = false;
+    sendBtn.disabled = false;
+    inputBox.focus();
+    scrollBottom();
+  }
+
+  // Image upload
+  const fileInput = document.getElementById('file-input');
+  document.getElementById('upload-btn').addEventListener('click', () => fileInput.click());
+  fileInput.addEventListener('change', () => { if (fileInput.files[0]) uploadFile(fileInput.files[0]); });
+
+  // Drag and drop
+  document.addEventListener('dragover', e => { e.preventDefault(); document.body.classList.add('drag-over'); });
+  document.addEventListener('dragleave', e => { if (!e.relatedTarget) document.body.classList.remove('drag-over'); });
+  document.addEventListener('drop', e => {
+    e.preventDefault();
+    document.body.classList.remove('drag-over');
+    const file = e.dataTransfer.files[0];
+    if (file && file.type.startsWith('image/')) uploadFile(file);
+  });
+
+  async function uploadFile(file) {
+    const form = new FormData();
+    form.append('file', file);
+    const toast = document.createElement('div');
+    toast.className = 'upload-toast';
+    toast.textContent = `Uploading ${file.name}…`;
+    chatArea.appendChild(toast);
+    scrollBottom();
+    try {
+      const res = await fetch('/api/upload', { method: 'POST', body: form });
+      const data = await res.json();
+      if (data.ok) {
+        toast.innerHTML = `✓ Uploaded — <code>photos/${escHtml(data.filename)}</code> &nbsp;·&nbsp; Now tell Claude to use it.`;
+        inputBox.value = `Use photos/${data.filename} as `;
+        inputBox.focus();
+        inputBox.style.height = 'auto';
+        inputBox.style.height = inputBox.scrollHeight + 'px';
+      } else {
+        toast.textContent = `Upload failed: ${data.error}`;
+      }
+    } catch {
+      toast.textContent = 'Upload failed — is the server running?';
+    }
+    fileInput.value = '';
+  }
+</script>
+</body>
+</html>
