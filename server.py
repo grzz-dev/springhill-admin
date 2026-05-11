@@ -1,62 +1,66 @@
-import os, json, subprocess, secrets, pathlib
+import os, json, secrets, pathlib, base64
 from flask import Flask, request, jsonify, send_from_directory, Response, make_response, stream_with_context
 from werkzeug.utils import secure_filename
-from dotenv import load_dotenv
-import anthropic
+import anthropic, requests as req
+
 _env_path = pathlib.Path(__file__).resolve().parent / '.env'
 if _env_path.exists():
     for _line in _env_path.read_text().splitlines():
         if '=' in _line and not _line.startswith('#'):
             _k, _v = _line.split('=', 1)
             os.environ[_k.strip()] = _v.strip()
-print(f"API key loaded: {'yes' if os.environ.get('ANTHROPIC_API_KEY') else 'NO - check .env'}")
 
-SITE_DIR = pathlib.Path('/Users/matt/springhill-website').resolve()
+GITHUB_TOKEN = os.environ.get('GITHUB_TOKEN', '')
+GITHUB_REPO  = os.environ.get('GITHUB_REPO', 'grzz-dev/springhill')
+GITHUB_BRANCH = os.environ.get('GITHUB_BRANCH', 'main')
+GH_API = 'https://api.github.com'
+GH_HEADERS = {
+    'Authorization': f'token {GITHUB_TOKEN}',
+    'Accept': 'application/vnd.github.v3+json'
+}
+
 app = Flask(__name__, static_folder='public')
-
 SESSION_SECRET = secrets.token_hex(32)
 ADMIN_PASSWORD = os.environ.get('ADMIN_PASSWORD', 'springhill2026')
 client = anthropic.Anthropic(api_key=os.environ.get('ANTHROPIC_API_KEY'))
 
+print(f"API key: {'✓' if os.environ.get('ANTHROPIC_API_KEY') else '✗ missing'}")
+print(f"GitHub token: {'✓' if GITHUB_TOKEN else '✗ missing'}")
+print(f"Repo: {GITHUB_REPO} @ {GITHUB_BRANCH}")
+
 TOOLS = [
     {
         "name": "list_files",
-        "description": "List all HTML and CSS files in the Springhill website",
+        "description": "List all HTML and CSS files in the Springhill website repo",
         "input_schema": {"type": "object", "properties": {}, "required": []}
     },
     {
         "name": "read_file",
-        "description": "Read the contents of a file in the website",
+        "description": "Read the contents of a file from the GitHub repo",
         "input_schema": {
             "type": "object",
-            "properties": {"filename": {"type": "string", "description": "Filename relative to site root e.g. index.html"}},
+            "properties": {
+                "filename": {"type": "string", "description": "Path relative to repo root, e.g. index.html or stores/coles.html"}
+            },
             "required": ["filename"]
         }
     },
     {
         "name": "write_file",
-        "description": "Write content to a file, replacing it entirely. Always read the file first.",
+        "description": "Write content to a file and commit it to GitHub. This automatically deploys to Vercel. Always read the file first.",
         "input_schema": {
             "type": "object",
             "properties": {
                 "filename": {"type": "string"},
-                "content": {"type": "string", "description": "Full file content to write"}
+                "content": {"type": "string", "description": "Full file content"},
+                "commit_message": {"type": "string", "description": "Short commit message describing the change"}
             },
-            "required": ["filename", "content"]
-        }
-    },
-    {
-        "name": "git_push",
-        "description": "Commit all changes and push to GitHub, triggering a Vercel deploy",
-        "input_schema": {
-            "type": "object",
-            "properties": {"message": {"type": "string", "description": "Commit message"}},
-            "required": ["message"]
+            "required": ["filename", "content", "commit_message"]
         }
     }
 ]
 
-SYSTEM_PROMPT = """You are an AI assistant managing the Springhill Shopping Centre website — a static HTML site hosted on Vercel via GitHub at /Users/matt/springhill-website.
+SYSTEM_PROMPT = """You are an AI assistant managing the Springhill Shopping Centre website — a static HTML site hosted on Vercel, with source in GitHub repo grzz-dev/springhill.
 
 Site structure:
 - index.html (homepage with hero, stores grid, contact form in footer)
@@ -75,39 +79,63 @@ Design tokens (CSS variables used across all pages):
 When making changes:
 1. Read the relevant file(s) first
 2. Make minimal, targeted edits
-3. Write the updated file
-4. Tell the user what changed
-5. Ask if they want to push to GitHub to deploy"""
+3. Write the file with a clear commit message — this immediately deploys to Vercel
+4. Confirm what you changed to the user"""
+
+
+def gh_get_file(filename):
+    r = req.get(f"{GH_API}/repos/{GITHUB_REPO}/contents/{filename}",
+                params={"ref": GITHUB_BRANCH}, headers=GH_HEADERS)
+    if r.status_code == 404:
+        return None, None
+    r.raise_for_status()
+    data = r.json()
+    content = base64.b64decode(data['content']).decode('utf-8')
+    return content, data['sha']
+
+
+def gh_put_file(filename, content, commit_message, sha=None, binary=False):
+    if binary:
+        encoded = base64.b64encode(content).decode('ascii')
+    else:
+        encoded = base64.b64encode(content.encode('utf-8')).decode('ascii')
+    payload = {
+        'message': commit_message,
+        'content': encoded,
+        'branch': GITHUB_BRANCH
+    }
+    if sha:
+        payload['sha'] = sha
+    r = req.put(f"{GH_API}/repos/{GITHUB_REPO}/contents/{filename}",
+                json=payload, headers=GH_HEADERS)
+    r.raise_for_status()
+    return r.json()
 
 
 def execute_tool(name, input_data):
     try:
         if name == 'list_files':
+            r = req.get(f"{GH_API}/repos/{GITHUB_REPO}/git/trees/{GITHUB_BRANCH}",
+                        params={"recursive": "1"}, headers=GH_HEADERS)
+            r.raise_for_status()
             files = sorted([
-                str(p.relative_to(SITE_DIR))
-                for p in SITE_DIR.rglob('*')
-                if p.suffix in ('.html', '.css') and '.git' not in p.parts
+                item['path'] for item in r.json().get('tree', [])
+                if item['type'] == 'blob' and
+                   (item['path'].endswith('.html') or item['path'].endswith('.css'))
             ])
             return {"files": files}
 
         if name == 'read_file':
-            path = (SITE_DIR / input_data['filename']).resolve()
-            if not str(path).startswith(str(SITE_DIR)):
-                raise ValueError("Path traversal not allowed")
-            return {"content": path.read_text('utf-8')}
+            content, sha = gh_get_file(input_data['filename'])
+            if content is None:
+                return {"error": f"{input_data['filename']} not found"}
+            return {"content": content}
 
         if name == 'write_file':
-            path = (SITE_DIR / input_data['filename']).resolve()
-            if not str(path).startswith(str(SITE_DIR)):
-                raise ValueError("Path traversal not allowed")
-            path.write_text(input_data['content'], 'utf-8')
-            return {"ok": True, "message": f"Written {input_data['filename']}"}
-
-        if name == 'git_push':
-            subprocess.run(['git', 'add', '-A'], cwd=SITE_DIR, check=True)
-            subprocess.run(['git', 'commit', '-m', input_data['message']], cwd=SITE_DIR, check=True)
-            subprocess.run(['git', 'push', 'origin', 'main'], cwd=SITE_DIR, check=True)
-            return {"ok": True, "message": "Pushed to GitHub — Vercel deploying now."}
+            _, sha = gh_get_file(input_data['filename'])
+            gh_put_file(input_data['filename'], input_data['content'],
+                        input_data.get('commit_message', 'Update via Springhill Admin'), sha)
+            return {"ok": True, "message": f"Committed and deployed: {input_data['filename']}"}
 
         raise ValueError(f"Unknown tool: {name}")
     except Exception as e:
@@ -160,9 +188,11 @@ def upload():
     if ext not in ALLOWED_EXTENSIONS:
         return jsonify({"error": f"File type .{ext} not allowed"}), 400
     filename = secure_filename(file.filename)
-    dest = SITE_DIR / 'photos' / filename
-    file.save(dest)
-    return jsonify({"ok": True, "filename": filename, "path": f"photos/{filename}"})
+    gh_path = f"photos/{filename}"
+    binary = file.read()
+    _, sha = gh_get_file(gh_path)
+    gh_put_file(gh_path, binary, f"Upload {filename} via admin", sha, binary=True)
+    return jsonify({"ok": True, "filename": filename, "path": gh_path})
 
 
 @app.route('/api/chat', methods=['POST'])
@@ -218,4 +248,4 @@ def chat():
 if __name__ == '__main__':
     port = int(os.environ.get('PORT', 3001))
     print(f"Springhill Admin running at http://localhost:{port}")
-    app.run(port=port, debug=False)
+    app.run(host='0.0.0.0', port=port, debug=False)
